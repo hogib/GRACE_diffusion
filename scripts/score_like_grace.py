@@ -73,6 +73,8 @@ def main():
                    "input dataset). With 'grace_ddk5' and --no-mask the comparison avoids the "
                    "fine-scale content that the land mask itself creates at the coasts")
     p.add_argument("--no-mask", action="store_true", help="filter only, no land mask")
+    p.add_argument("--coast", action="store_true", help="add the candidate 'input-coast': the "
+                   "input set to zero over the ocean, i.e. only the sharpening of the coastline")
     p.add_argument("--region", default="val_land")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--out", required=True)
@@ -101,6 +103,11 @@ def main():
     if a.baselines:
         train = data.split_months(months, "grace", "train")
         methods.update(evaluate.baseline_methods(coeffs, train, L))
+    if a.coast:
+        land64 = grids.land_mask(L, None, str(proc)) * grids.loss_mask(
+            L, None, hold_out_test_box=False, mask_ice=True, margin_km=0.0)
+        methods["input-coast"] = lambda c, L_, M, rng, Lin=None, ctx=None: (
+            sh.synth(sh.lowpass(c, Lin), L_) * land64)[None]
     for spec in a.ckpt:
         name, path = spec.split("=", 1)
         methods[name] = evaluate.model_method(path, steps=a.steps, chunk=a.chunk, churn=a.churn)
