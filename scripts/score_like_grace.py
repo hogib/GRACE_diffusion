@@ -73,6 +73,8 @@ def main():
                    "input dataset). With 'grace_ddk5' and --no-mask the comparison avoids the "
                    "fine-scale content that the land mask itself creates at the coasts")
     p.add_argument("--no-mask", action="store_true", help="filter only, no land mask")
+    p.add_argument("--candidate", action="append", default=[],
+                   help="name=dataset: another product's field for the month as a candidate")
     p.add_argument("--coast", action="store_true", help="add the candidate 'input-coast': the "
                    "input set to zero over the ocean, i.e. only the sharpening of the coastline")
     p.add_argument("--region", default="val_land")
@@ -85,7 +87,7 @@ def main():
     pos = {m: j for j, m in enumerate(months)}
     tm, tc = prep.load(proc, a.truth) if a.truth else (months, coeffs)
     tpos = {m: j for j, m in enumerate(tm)}
-    idx = [i for i, m in enumerate(months) if a.first <= m <= a.last][:: a.stride]
+    idx = [i for i, m in enumerate(months) if a.first <= m <= a.last and m in tpos][:: a.stride]
 
     ddk = sh.DDKFilter.named("DDK5", raw / "ddk")
     mask = grids.land_mask(LM, None, str(proc)) * grids.loss_mask(
@@ -108,6 +110,15 @@ def main():
             L, None, hold_out_test_box=False, mask_ice=True, margin_km=0.0)
         methods["input-coast"] = lambda c, L_, M, rng, Lin=None, ctx=None: (
             sh.synth(sh.lowpass(c, Lin), L_) * land64)[None]
+    for spec in a.candidate:
+        name, ds = spec.split("=", 1)
+        cm, cc_ = prep.load(proc, ds)
+        cpos = {m: j for j, m in enumerate(cm)}
+
+        def cand(c, L_, M, rng, Lin=None, ctx=None, cc_=cc_, cpos=cpos):
+            j = cpos.get(ctx["month"])
+            return None if j is None else sh.synth(cc_[j][:, : L_ + 1, : L_ + 1].astype(np.float64), L_)[None]
+        methods[name] = cand
     for spec in a.ckpt:
         name, path = spec.split("=", 1)
         methods[name] = evaluate.model_method(path, steps=a.steps, chunk=a.chunk, churn=a.churn)
@@ -140,6 +151,8 @@ def main():
             ctx = {"month": month, "name": a.dataset, "prev": prev_of(i),
                    "noise_seed": (a.seed, L, LIN)}
             ens = method(cc, L, a.members, rng, LIN, ctx)
+            if ens is None:
+                continue
             xc = [sh.analyse(e, lmax=L) for e in ens]
             add(name, month, np.array([band(x) for x in xc]),
                 np.array([band(like_grace(x)) for x in xc]), truth)

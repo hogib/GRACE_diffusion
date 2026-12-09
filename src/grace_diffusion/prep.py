@@ -114,6 +114,54 @@ def watergap_to_dh(field: np.ndarray) -> np.ndarray:
     return dh
 
 
+def cell_grid_to_dh(field: np.ndarray) -> np.ndarray:
+    """A cell-centred global grid (rows north to south, first column centred just east of
+    lon 0) to the DH grid of the same shape (first row at the pole, first column at lon 0).
+    Each DH point is a cell corner: the mean of the four surrounding cells."""
+    f = np.nan_to_num(field.astype(np.float64), nan=0.0)
+    f = 0.5 * (f + np.roll(f, 1, axis=1))
+    pad = np.vstack([f[:1], f])
+    return 0.5 * (pad[:-1] + pad[1:])
+
+
+CSR_FILE = "csr_mascons/CSR_GRACE_GRACE-FO_RL0603_Mascons_all-corrections.nc"
+
+
+def build_csr_mascon(raw: Path, out: Path, lmax: int = TWIN_LMAX) -> None:
+    """CSR RL06.3 mascons (0.25 deg grid, cm of water, all corrections applied) to
+    spherical-harmonic anomalies in mm, stored like the other datasets (csr_mascon.npz).
+
+    A GRACE-only solution from another centre, regularised instead of filtered; used for
+    comparison only. Anomalies relative to 2004-2009 and degrees 0 and 1 zeroed, as for
+    our GRACE fields. A month is named after the middle of its time span.
+    """
+    import datetime
+
+    import xarray as xr
+
+    ds = xr.open_dataset(raw / CSR_FILE, decode_times=False)
+    lat, lon = ds["lat"].values, ds["lon"].values
+    assert lat[0] < 0 and 0 < lon[0] < 1, "unexpected grid orientation"
+    t0 = datetime.date(2002, 1, 1)
+    months, coeffs = [], []
+    for i, days in enumerate(ds["time"].values):
+        d = t0 + datetime.timedelta(days=float(days))
+        m = f"{d.year:04d}-{d.month:02d}"
+        if m in months:
+            print(f"csr_mascon: second field for {m} skipped", flush=True)
+            continue
+        f = ds["lwe_thickness"].isel(time=i).values[::-1] * 10.0      # north first; cm -> mm
+        months.append(m)
+        coeffs.append(pysh.SHGrid.from_array(cell_grid_to_dh(f), grid="DH").expand(
+            **sh.NORM, lmax_calc=lmax).to_array())
+    coeffs = np.array(coeffs)
+    ref = np.array(["2004" <= m[:4] <= "2009" for m in months])
+    coeffs -= coeffs[ref].mean(axis=0)
+    coeffs[:, :, :2, :] = 0.0
+    np.savez(out / "csr_mascon.npz", months=np.array(months), coeffs=coeffs.astype(np.float32))
+    print(f"csr_mascon: {len(months)} months {months[0]}..{months[-1]}", flush=True)
+
+
 def runaway_cells(tws, threshold_mm: float = 1000.0) -> np.ndarray:
     """Cells whose storage drifts by more than threshold_mm between 1901–1910 and 2010–2019.
 
@@ -223,6 +271,8 @@ if __name__ == "__main__":
         build_twin(raw, out)
     if "isimip" in which:
         build_isimip(raw, out)
+    if "csr_mascon" in which:
+        build_csr_mascon(raw, out)
     if "grace_sigma" in which:
         build_grace_sigma(raw, out)
     if "grace_land" in which:
