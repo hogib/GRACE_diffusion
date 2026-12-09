@@ -699,3 +699,32 @@ is from the best possible.
 Next: the network for 32 → 64 trained on the ten models (`scripts/r4.sh`, launched 2026-11-22
 19:31, batch 8, peak 29 GB), scored with `score_like_grace.py --truth grace_ddk5 --no-mask`.
 Bars: 0.05–0.11 (no information) and 0.37 (the models' own fields for the month).
+
+**B.13 The network for 32 → 64 graded against GRACE at degrees 33–60** (`scripts/r4.sh`,
+`scripts/score_like_grace.py`, trained 2026-11-22/23, scored 2026-12-09). Ten-model network
+with the models' seasonal cycle, land mask and latitude as extra inputs; 60,000 steps at batch
+8 (5.8 h, peak 29 GB); validation loss 0.055. Input: land-only DDK5 GRACE limited to degree 32.
+Truth: DDK5 GRACE without land mask, strict degrees 33–60, land outside the test box. Every
+fourth month of 2004–2010 (21 months), 16 members, stochastic sampler. Candidates passed
+through DDK5 before the comparison ("as it is" in brackets). No bootstrap intervals yet.
+
+| candidate | correlation | CRPS (mm) | RMS of a member (mm) |
+|---|---|---|---|
+| input only (nothing above degree 32) | 0.11 (0.02) | 31.9 | 2 |
+| input set to zero over the ocean (coastline only) | 0.26 (0.24) | 31.3 | 5 |
+| spectral baseline | 0.06 (0.01) | 25.7 | 18 |
+| ten models' fields for the month | 0.37 (0.32) | 24.2 | 27 |
+| network | 0.56 (0.54) | 22.9 (22.1) | 24 |
+
+RMS of GRACE's band: 46 mm. The network's detail agrees with what GRACE retains at degrees
+33–60 clearly better than the models' own fields for the month (0.56 against 0.37) and far
+better than candidates without information. This is the first test of generated detail against
+observations below 600 km. Sharpening of the coastline, which the land mask input makes
+trivial, explains at most a correlation of 0.26 at negligible amplitude and no gain in CRPS.
+
+Limits. GRACE's band is itself filtered and noisy, with a noise level we cannot yet state
+(B.12), so the scores are relative: they rank candidates and do not measure the distance to
+the truth. Spread/error after filtering is 0.51, but the truth contains noise the ensemble
+does not model, so this number cannot be read as calibration. 21 months of one period; the
+months from 2011 on are noisier. The test covers degrees 33–60 (about 330–600 km); nothing
+here bears on 64 → 128.

@@ -599,7 +599,7 @@ least as closely as the hydrological models and GLWS2.0.
 The claim that can be supported at the end is correspondingly limited: that the product
 contains the fine detail which hydrological models associate with the large-scale field GRACE
 observes, with a stated uncertainty; that the method is verified against GRACE between about
-600 and 1250\,km; and that below 600\,km it agrees with independent observations over Türkiye
+600 and 1250\,km, and in relative terms down to about 330\,km; and that below 600\,km it agrees with independent observations over Türkiye
 to a stated degree.
 
 \section{Further work}\label{sec:plan}
@@ -625,14 +625,21 @@ evaluated against independent data over Türkiye.
 The direct network and the measures not yet implemented (a test for spurious stripe patterns
 and a two-sample test of generated against model detail) accompany the first step.
 
-A further test against observations may be possible within the target band. Our analysis of
-the GRACE fields indicates that the DDK5-filtered solutions retain part of the signal between
-degrees 31 and 60, at a signal-to-noise ratio that is low but not negligible; this estimate
-is itself uncertain. Detail generated for degrees 32 to 64 could be passed through the same
-filter and compared with the filtered observations, which would provide a global comparison
-one octave below the present limit. The same degrees could later serve as noisy observations
-that constrain the generated detail directly. We propose to examine the first of these once
-the networks for degrees 32 to 64 exist.
+A test against observations within the target band has been started. The DDK5-filtered
+solutions retain part of the signal between degrees 33 and 60, at a low signal-to-noise ratio.
+A network for degrees 32 to 64 was trained on the ten models with the models' seasonal cycle,
+the land mask and the latitude as additional inputs, and applied to GRACE limited to degree
+32. The generated fields were passed through the DDK5 filter and compared, at degrees 33 to 60
+over land, with the filtered GRACE fields of 21 months between 2004 and 2010. The correlation
+of the ensemble mean with GRACE in this band is 0.56, against 0.37 for the ten models' own
+fields for the month treated in the same way, 0.06 for the spectral baseline and 0.11 for a
+field without content above degree 32; the CRPS values are 22.9, 24.2, 25.7 and 31.9\,mm. A
+field that merely sharpens the coastline of the input reaches 0.26 with no improvement in
+CRPS. The comparison is relative: the filtered observations are attenuated and noisy, their
+noise level in this band could not be established from the formal errors, and confidence
+intervals remain to be computed. It nevertheless extends the verification against GRACE from
+600\,km to about 330\,km, and we propose to complete it with further months and to examine
+whether the same degrees can serve as noisy observations that constrain the generated detail.
 
 \section{Risks and limitations}
 
