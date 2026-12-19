@@ -26,53 +26,65 @@
 \newcolumntype{L}{>{\raggedright\arraybackslash}X}
 \newcommand{\code}[1]{\texttt{#1}}
 
-\title{Downscaling GRACE/GRACE-FO water storage with a conditional diffusion model trained
-  on hydrological models: a proposal}
-\author{H. Oğuz Bolat}
-\date{Proposal, draft for discussion\\[2pt] 18 November 2026}
+\title{Downscaling GRACE/GRACE-FO Terrestrial Water Storage\\
+  with a Conditional Diffusion Model Trained on Hydrological Models}
+\author{H. Oğuz Bolat\\[2pt]
+  \small Department of Geomatics Engineering, Yıldız Technical University, Istanbul, Türkiye}
+\date{Research proposal, draft for discussion\\[2pt] 18 November 2026}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
 \noindent
-We propose a method for adding spatial detail to GRACE and GRACE-FO terrestrial water storage
-(TWS) fields below the resolution of the observations. A conditional diffusion model is
-trained on global hydrological models to restore the fine detail of a model field from its
-coarse part, and is then applied to GRACE fields limited to spherical-harmonic degree 32, for
-which it generates the detail between degrees 32 and 128 (half-wavelengths from about 600\,km
-to 160\,km) as an ensemble. A consistency projection fixes all coarser coefficients to their
-GRACE values, so that the observed large-scale field is preserved exactly. The proposal rests
-on three experiments. Detail cannot be inferred from coarser scales of GRACE itself. A network
-trained on ten hydrological models and applied to GRACE improves on a spectral baseline by
-7--11\,mm in the continuous ranked probability score at scales where GRACE can serve as
-reference, though with ensembles that are somewhat too narrow. Training the network instead to
-reproduce the detail of one model for the same month as the GRACE input improves the agreement
-with that model but worsens the agreement with the detail GRACE observes, and is therefore not
-pursued. The hydrological models' own fields for a month predict the observed detail less well
-than the network does, but improve it when combined with it, and reusing the initial noise of
-each ensemble member across months yields members that are coherent in time. Of four kinds of
-additional input tested, the land mask with latitude, the models' seasonal cycle and the
-models' fields for the month improve the score by 1 to 4\,mm, whereas the GRACE fields of
-earlier months do not; the additional inputs make the ensembles narrower. We describe the method, the evidence, an
-evaluation in five levels ending with
-independent data over Türkiye, the further work, and the limits of what can be claimed for
-scales that GRACE does not resolve.
+Satellite gravimetry by GRACE and GRACE Follow-On (GRACE-FO) resolves monthly changes in
+terrestrial water storage (TWS) at spatial scales of a few hundred kilometres, coarser than
+many hydrological applications require. We propose to supply the unresolved detail with a
+conditional diffusion model trained exclusively on global hydrological models. The model
+learns the distribution of the detail between spherical-harmonic degrees 32 and 128
+(half-wavelengths of about 600 to 160\,km) conditional on the field band-limited to degree 32,
+and is then applied to GRACE fields band-limited to degree 32 to generate this detail as an
+ensemble. A consistency projection restores all coefficients below degree 32 to their GRACE
+values, so that the observed large-scale field is preserved exactly. Preliminary experiments
+one and two octaves above the target scales, where GRACE itself provides a reference, support
+the approach. A network trained on ten ISIMIP3a models improves on a spectral baseline by 9.9
+and 7.9\,mm in continuous ranked probability score (CRPS) at degrees 8--16 and 16--32, although
+its ensembles are under-dispersed. Training instead on GRACE inputs paired with one model's
+detail for the same month improves agreement with that model but degrades agreement with the
+detail observed by GRACE, and is rejected. Reusing the initial noise of each ensemble member
+across months yields temporally coherent members without an explicit temporal model. Static
+inputs (land mask and latitude) and the models' seasonal cycle improve the CRPS by 0.6 to
+3.8\,mm, and the models' fields for the same month by up to 3.0\,mm, whereas GRACE fields of
+earlier months do not; all of these inputs narrow the ensembles further. Within the target
+band, at degrees 33 to 60 where DDK5-filtered GRACE retains attenuated signal, the ensemble mean
+correlates with GRACE at 0.56, compared with 0.37 for the hydrological models themselves. We
+describe the method, the preliminary evidence, a five-level evaluation that culminates in a
+comparison with independent data over Türkiye, the work plan, and the limits of what can be
+claimed at scales that GRACE does not resolve.
 \end{abstract}
 
-\section{Motivation}
+\section{Introduction}
 
-GRACE and GRACE-FO resolve monthly mass change to a spatial scale of a few hundred
-kilometres. Many hydrological applications require finer detail, and that detail cannot be
-recovered from the observations themselves. A generative model conditioned on the observed
-field can supply it as an ensemble of realisations that agree with the observation at the
-scales it resolves, the ensemble spread expressing the uncertainty of what is added.
+The Gravity Recovery and Climate Experiment (GRACE, 2002--2017) and its successor GRACE
+Follow-On (GRACE-FO, since 2018) observe monthly changes in the Earth's gravity field, from
+which changes in terrestrial water storage are derived. Owing to the orbital altitude and the
+noise of the measurements, the monthly solutions resolve mass change only to a spatial scale
+of a few hundred kilometres. Many hydrological applications, from basin water budgets to
+groundwater management, require finer detail, and this detail cannot be recovered from the
+observations themselves.
+
+A conditional generative model offers a way to supply it. Conditioned on the observed field,
+such a model produces an ensemble of fine-scale realisations, each consistent with the
+observation at the scales the observation resolves, and the ensemble spread quantifies the
+uncertainty of the added detail. Diffusion models are suited to this task because they
+represent complex conditional distributions and return samples rather than a conditional mean,
+which would be overly smooth at the scales of interest.
 
 The central difficulty is the source of training examples, since no observations exist at the
-scales to be generated. We have examined three sources (Table~\ref{tab:sources}); the first is
-documented in the progress report of 18 November 2026 and the other two in
-Section~\ref{sec:evidence}. Only the second gave detail that agrees with what GRACE observes
-at scales where the comparison is possible, and it is the basis of this proposal.
+scales to be generated. We have examined three candidate sources (Table~\ref{tab:sources}). The
+first is documented in a preliminary report (18 November 2026) and the other two in
+Section~\ref{sec:evidence}. Only the second, hydrological models alone, yielded detail that
+agrees with GRACE where the comparison is possible, and it forms the basis of this proposal.
 
 \begin{table}[ht]
 \centering\small
@@ -80,139 +92,160 @@ at scales where the comparison is possible, and it is the basis of this proposal
 \label{tab:sources}
 \begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{0.33\linewidth}L}
   \toprule
-  source of the examples & outcome \\
+  source of training examples & outcome \\
   \midrule
-  Coarser scales of GRACE itself, applied one octave finer &
-    Not viable: the relation between a field and its next finer octave changes with scale, on
-    GRACE and on model data alike. \\
-  Hydrological models alone; the network is then applied to GRACE &
-    Viable: improves on the baselines against GRACE's own detail; ensemble spread too
-    narrow. \\
-  One model's detail for the same month as the GRACE input (paired training) &
-    Not viable: reproduces the model, and agrees less well with GRACE's own detail than the
-    second source. \\
+  Coarser scales of GRACE itself, with the learned relation applied one octave finer &
+    Not viable: the relation between a field and its next finer octave changes with scale, in
+    GRACE and in model data alike. \\
+  Hydrological models only; the network is then applied to GRACE &
+    Viable: improves on the baselines against the detail observed by GRACE; ensembles
+    under-dispersed. \\
+  GRACE input paired with one model's detail for the same month &
+    Not viable: reproduces the model, and agrees less well with the detail observed by GRACE
+    than the second source. \\
   \bottomrule
 \end{tabularx}
 \end{table}
 
+We therefore test the hypothesis that the fine-scale structure accompanying a given
+large-scale TWS field is sufficiently similar in hydrological models and in nature for a
+generator trained only on models to add skilful and calibrated detail to GRACE. The hypothesis
+can be tested directly only at the scales GRACE resolves, and Section~\ref{sec:evidence} does
+so. At the target scales it is tested indirectly: through hydrological models withheld from
+training, through a spectral band in which filtered GRACE retains attenuated signal, and
+through independent observations over a test region.
+
+The study has three objectives. First, to train and validate the generator at the target
+scales, degrees 32 to 128, on held-out years and on withheld hydrological models. Second, to
+calibrate the ensemble spread for application to GRACE, where the ensembles obtained so far
+are too narrow. Third, to generate the downscaled TWS record for 2002--2026 and evaluate it
+against an existing GRACE-assimilating product and against independent observations over
+Türkiye.
+
 \section{Proposed method}\label{sec:method}
 
-\subsection{Task}
-For a single month, the input is the GRACE TWS field limited to degree $L_\mathrm{in} = 32$,
-and the output is an ensemble of fields limited to degree $L = 128$
-(Figure~\ref{fig:bands}). Fields are limited with a cosine taper $w_L(l)$, equal to 1 up to
-degree $0.8L$ and falling to 0 at degree $L$. The detail to be generated is the difference
-between the field limited to $L$ and the field limited to $L_\mathrm{in}$. In its basic
-form the method uses no input other than the GRACE field of the month, and months are treated
-independently; additional inputs are described in Section~\ref{sec:ext}.
+\subsection{Problem formulation}
+For each month, the input is the GRACE TWS field band-limited to degree $L_\mathrm{in} = 32$,
+and the output is an ensemble of fields band-limited to degree $L = 128$
+(Figure~\ref{fig:bands}). Band-limiting uses a cosine taper $w_L(l)$ that equals 1 up to
+degree $0.8L$ and decreases to 0 at degree $L$. The quantity to be generated, hereafter the
+\emph{detail}, is the difference between the field band-limited to $L$ and the field
+band-limited to $L_\mathrm{in}$. In its basic form the method uses no input other than the
+GRACE field of the month, and months are treated independently; additional inputs are
+described in Section~\ref{sec:ext}.
 
 \begin{figure}[ht]
   \centering
   \includegraphics[width=0.72\linewidth]{figures/bands.pdf}
-  \caption{Origin of the spectral content of the product. Degrees below 32 are taken from GRACE
-  and are not altered; degrees from 32 to 128 are generated by the network, which learns them
-  from hydrological models.}
+  \caption{Origin of the spectral content of the product. Coefficients below degree 32 are
+  taken from GRACE and are not altered; coefficients from degree 32 to 128 are generated by the
+  network, which learns them from hydrological models.}
   \label{fig:bands}
 \end{figure}
 
 \subsection{Training on hydrological models}
-The network is trained on hydrological-model fields only. A model field $x$ is limited to
-$L_\mathrm{in}$ to form the input, and the network learns to generate the detail
-$d = w_L x - w_{L_\mathrm{in}} x$ of that same field. Input and target thus always belong to
-the same field, and what the network learns is a statistical relation: the fine detail that
-accompanies a given large-scale field. Ten models driven by a common forcing are used jointly,
-each training sample being drawn from a randomly chosen model, so that the relation reflects
-what the models have in common and the ensemble spread reflects, in part, where they differ.
-In the experiments reported below, training on ten models gave better agreement with GRACE
-than training on a single model.
+The network is trained exclusively on hydrological-model fields. A model field $x$ is
+band-limited to $L_\mathrm{in}$ to form the input, and the network learns to generate the
+detail $d = w_L x - w_{L_\mathrm{in}} x$ of the same field. Because input and target always
+derive from the same field, the network learns a statistical relation: the distribution of
+fine-scale detail conditional on the large-scale field. Ten models driven by a common forcing
+are used jointly, each training sample being drawn from a randomly selected model, so that the
+learned relation reflects what the models have in common and the ensemble spread reflects, in
+part, where they differ. In the experiments reported below, training on ten models yielded
+better agreement with GRACE than training on a single model.
 
 \subsection{Application to GRACE}
-At application the network receives the GRACE field limited to $L_\mathrm{in}$ and generates
-detail for it. Every coefficient of degree below $L_\mathrm{in}$ is then replaced by its GRACE
-value, recovered from the input as $x^{\mathrm{in}}_{lm} / w_{L_\mathrm{in}}(l)$. This is an
-exact linear projection: limiting any output back to degree $L_\mathrm{in}$ returns the input
-to numerical precision (of order $10^{-15}$\,mm in our implementation). GRACE alone therefore
-determines the coarse part of the product, and the models contribute only a statistical
-relation, not their own state for the month in question. A large-scale signal that GRACE
-observes and the models underestimate, such as groundwater depletion, is retained in full, and
-the detail added to it is scaled to the observed field.
+At inference, the network receives the GRACE field band-limited to $L_\mathrm{in}$ and
+generates detail for it. Every coefficient of degree below $L_\mathrm{in}$ is then replaced by
+its GRACE value, recovered from the input as $x^{\mathrm{in}}_{lm} / w_{L_\mathrm{in}}(l)$.
+This replacement is an exact linear projection: band-limiting any output to degree
+$L_\mathrm{in}$ returns the input to numerical precision (of order $10^{-15}$\,mm in our
+implementation). The coarse part of the product is therefore determined by GRACE alone, and
+the models contribute a statistical relation rather than their simulated state for the month
+in question. A large-scale signal that GRACE observes but the models underestimate, such as
+groundwater depletion, is retained in full, and the generated detail is scaled to the observed
+field.
 
 \subsection{Generative model}
-The network is a U-Net with 16.3 million parameters, without attention, with padding that
-respects the periodicity in longitude and the continuity across the poles. Fields are
-represented on global equiangular grids of $4L \times 8L$ points, each map is divided by the
-area-weighted root mean square of its input, and each training sample is rotated by a random
-rotation of the sphere.
+The network is a U-Net with 16.3 million parameters and no attention layers, with padding
+that respects periodicity in longitude and continuity across the poles. Fields are represented
+on global equiangular grids of $4L \times 8L$ points; each map is normalised by the
+area-weighted root mean square (RMS) of its input, and each training sample is subjected to a
+random rotation of the sphere.
 
-The diffusion model follows the EDM formulation, with the training noise distribution widened
-relative to its default ($\ln\sigma \sim \mathcal N(-0.4, 1.6^2)$, $\sigma_\mathrm{max} = 20$);
-with the default, the network did not learn to use its input at high noise levels. Samples
+The diffusion model follows the EDM formulation, with a training noise distribution wider than
+the default ($\ln\sigma \sim \mathcal N(-0.4, 1.6^2)$, $\sigma_\mathrm{max} = 20$); with the
+default distribution, the network failed to exploit its input at high noise levels. Samples
 are drawn with the stochastic second-order sampler in 32 steps. Each ensemble member uses the
-same initial noise in every month, which makes its sequence of monthly fields coherent in time
-(Section~\ref{sec:time}). The ensemble mean serves as the single best estimate. A direct network with the same architecture, trained with a weighted
-squared error to predict the detail in one pass, serves as a baseline that yields the
-conditional mean without uncertainty.
+same initial noise in every month, which makes its monthly sequence temporally coherent
+(Section~\ref{sec:time}), and the ensemble mean serves as the best single estimate. As a
+deterministic baseline, a network of the same architecture is trained with a weighted squared
+error to predict the detail in a single pass; it estimates the conditional mean without
+uncertainty.
 
 \subsection{Calibration of the ensemble spread}\label{sec:calib}
-The ensembles obtained so far are too narrow when the network is applied to GRACE
+When applied to GRACE, the ensembles obtained so far are under-dispersed
 (Section~\ref{sec:g1}). The spread can be widened without altering the coarse coefficients by
-scaling each member's deviation from the ensemble mean by a factor $k$. At the target scales
+scaling each member's deviation from the ensemble mean by a factor $k$. At the target scales,
 $k$ cannot be fitted on GRACE. We propose to fit it on hydrological models withheld from
-training, and to enlarge it by the additional margin that GRACE requires relative to the
-models at the scales where both can be assessed. In the tests so far the model-fitted factors
-were 1.1 and 1.0 and the GRACE-fitted factors 1.2 and 1.2 at degrees 8 to 16 and 16 to 32, a
+training and to enlarge it by the margin that GRACE requires relative to the models at the
+scales where both can be assessed. In the tests so far, the factors fitted on models were 1.1
+and 1.0, and those fitted on GRACE 1.2 and 1.2, at degrees 8--16 and 16--32 respectively, a
 margin of 10--20\%. That this margin carries over to finer scales is an assumption, and is
 stated as such.
 
-\subsection{Resolution}
-The target is degree 128. It may be reached in one step (32 to 128) or in two single-octave
-steps (32 to 64 and 64 to 128); the choice will be made by experiment on model data.
+\subsection{Target resolution}
+The target is degree 128. It may be reached in a single step (32 to 128) or in two
+single-octave steps (32 to 64 and 64 to 128); the choice will be made experimentally on model
+data.
 
 \subsection{Additional inputs}\label{sec:ext}
-The network can be given further input fields alongside the GRACE field. Four kinds were
-tested at the scales GRACE resolves (Section~\ref{sec:extres}): the GRACE field of earlier
-months (lags of 1, 2, 3, 6 and 12 months); the mean detail of the hydrological models for the
-same month, each model being excluded from its own input during training; the models' mean
-seasonal cycle of the detail; and the land mask together with the latitude. In training, each
-group of additional inputs is withheld at random in 15\% of the samples, so that the network
-remains usable when an input is missing.
+Further fields can be supplied to the network as additional input channels alongside the
+GRACE field. Four kinds were tested at the scales resolved by GRACE (Section~\ref{sec:extres}):
+GRACE fields of earlier months (lags of 1, 2, 3, 6 and 12 months); the mean detail of the
+hydrological models for the same month, with each model excluded from its own input during
+training; the models' mean seasonal cycle of the detail; and the land mask together with
+latitude. During training, each group of additional inputs is withheld at random from 15\% of
+the samples, so that the network remains usable when an input is unavailable.
 
-On the evidence of these tests we propose to adopt the land mask, the latitude and the models'
-seasonal cycle as standard inputs: they improve the agreement with GRACE and are available for
-every month. The models' fields for the month give the largest improvement but exist only for
-the period of the simulations (to 2019 for the present data) and make the product dependent on
-their meteorological forcing; whether they are admitted is a matter for decision
-(Section~\ref{sec:decide}). The fields of earlier months are not retained.
+On the basis of these tests, we propose to adopt the land mask, latitude and the models'
+seasonal cycle as standard inputs: they improve agreement with GRACE and are available for
+every month. The models' fields for the month yield the largest improvement, but they exist
+only for the simulation period (until 2019 in the present data) and make the product dependent
+on the meteorological forcing; whether they should be admitted is an open question
+(Section~\ref{sec:decide}). GRACE fields of earlier months are not retained.
 
 \section{Data}
 
 \subsection{GRACE/GRACE-FO}
 The input fields are derived from the ITSG-Grace2018 and ITSG-Grace\_operational monthly
-solutions (260 months from April 2002 to September 2026), with $C_{20}$ and $C_{30}$ replaced
-by the TN-14 values, glacial isostatic adjustment removed with the model of Caron et~al.\
-(2018), and anomalies taken relative to 2004--2009 and expressed as equivalent water height;
-degrees 0 and 1 are excluded. Both an unfiltered and a DDK5-filtered version are available.
-Since the hydrological models contain no ocean signal and do not represent the ice sheets, the
-GRACE fields are set to zero over the ocean, Greenland and Antarctica before use. GRACE is
-never used for training in the proposed method, so all months are available for evaluation;
-the months from 2023 onward have not been examined and are reserved for the final test.
+solutions (260 months, April 2002 to September 2026). The coefficients $C_{20}$ and $C_{30}$
+are replaced by the values of Technical Note 14 (TN-14), glacial isostatic adjustment is
+removed with the model of Caron et~al.\ (2018), and anomalies are computed relative to
+2004--2009 and expressed as equivalent water height; degrees 0 and 1 are excluded. Both
+unfiltered and DDK5-filtered versions are available. Because the hydrological models contain
+no ocean signal and do not represent the ice sheets, the GRACE fields are set to zero over the
+ocean, Greenland and Antarctica before use. As GRACE is never used for training in the
+proposed method, all months are available for evaluation; months from 2023 onward have not been
+examined and are reserved for the final test.
 
 \subsection{Hydrological models}
-The training data are monthly TWS fields of ten models of the ISIMIP3a global water sector
-(Table~\ref{tab:models}), all driven by the GSWP3-W5E5 forcing with historical human water
-use, for 1901--2019 (1428 months) at $0.5^\circ$, expanded to degree 128. Cells whose storage
-drifts by more than 1\,m over the simulation (unbounded snow accumulation on glaciers and
-point-like urban groundwater abstraction) are set to zero anomaly. The years 1901--1989 are
-used for training, 1990--2001 for validation, and 2002--2019 are reserved. The models differ
-considerably in amplitude; since each field is normalised by the root mean square of its input,
-this does not by itself give the stronger models more weight in training.
+The training data are monthly TWS fields from ten global hydrological models of the ISIMIP3a
+water sector (Table~\ref{tab:models}), all driven by the GSWP3-W5E5 forcing with historical
+human water use. They cover 1901--2019 (1428 months) at $0.5^\circ$ resolution and are
+expanded to degree 128. Cells whose storage drifts by more than 1\,m over the simulation,
+owing to unbounded snow accumulation on glaciers or to point-like urban groundwater
+abstraction, are set to zero anomaly. The years 1901--1989 are used for training, 1990--2001
+for validation, and 2002--2019 are reserved. The models differ considerably in amplitude;
+because each field is normalised by the RMS of its input, this does not by itself give the
+higher-amplitude models more weight in training.
 
 \begin{table}[ht]
 \centering\small
-\caption{The ten hydrological models (ISIMIP3a identifiers). Cells set to zero anomaly, with
-their share of the model's land cells; global root mean square over 1901--1989 of the field
-limited to degree 32 and of the detail between degrees 32 and 128 (mm); and the median over
-land of the gain that fits the model's field to GRACE's at degrees below 8
+\caption{The ten hydrological models (ISIMIP3a identifiers): number of cells set to zero
+anomaly and their share of the model's land cells; global RMS over 1901--1989 of the field
+band-limited to degree 32 and of the detail between degrees 32 and 128 (mm); and the median
+over land of the gain that fits the model's field to that of GRACE below degree 8
 (Section~\ref{sec:month}).}
 \label{tab:models}
 \begin{tabular}{lrrrrr}
@@ -233,46 +266,50 @@ land of the gain that fits the model's field to GRACE's at degrees below 8
 \end{tabular}
 \end{table}
 
-\subsection{Data used for comparison}
+\subsection{Reference product}
 The GLWS2.0 data set (Gerdener et~al.\ 2023), obtained by assimilating GRACE and GRACE-FO into
 WaterGAP, is the existing product closest in purpose to ours and will serve as a benchmark.
 Because it is derived from GRACE and from one of the models used here, agreement with it is
-in part expected by construction, and we do not regard it as an independent validation.
+partly expected by construction, and it does not constitute independent validation.
 
 \subsection{Masks}
-A region over Türkiye (30--45$^\circ$N, 20--50$^\circ$E), enlarged by one half-wavelength of
+A region over Türkiye (30--45$^\circ$N, 20--50$^\circ$E), enlarged by one half-wavelength at
 the target degree, is excluded from all training and reserved for the final test. Greenland
-and Antarctica are excluded from the loss and the scores, and scores are computed over land.
+and Antarctica are excluded from the loss and from the scores, and all scores are computed
+over land.
 
-\section{Evidence so far}\label{sec:evidence}
+\section{Preliminary results}\label{sec:evidence}
 
-All scores are the continuous ranked probability score (CRPS, in mm of equivalent water
-height; lower is better) over land, on months not used for training, with DDK5-filtered,
-land-only GRACE fields and ensembles of 32 members. Differences are given with 95\% intervals
-from a moving-block bootstrap over months. The spectral baseline adds random detail with a
-power-law spectrum extrapolated from the input.
+Unless stated otherwise, accuracy is measured by the CRPS in millimetres of equivalent water
+height (lower is better), computed over land on months not used for training, with
+DDK5-filtered, land-only GRACE fields and ensembles of 32 members. Calibration is measured by
+the spread-to-error ratio, the ensemble spread divided by the RMS error of the ensemble mean
+and corrected for ensemble size; we regard values between 0.85 and 1.15 as calibrated.
+Differences are reported with 95\% confidence intervals from a moving-block bootstrap over
+months. The spectral baseline adds random detail with a power-law spectrum extrapolated from
+the input.
 
-\subsection{Model-trained network at scales GRACE resolves}\label{sec:g1}
-The method was applied one and two octaves above the target scales, at degrees 8 to 16 and
-16 to 32, where the detail generated for a GRACE field can be compared with the detail GRACE
-observed. A network trained on the ten models improves on the spectral baseline by 9.9\,mm
-(interval 8.5 to 11.5) and 7.9\,mm (7.1 to 8.6) (Table~\ref{tab:g1}), and its ensemble mean
-correlates 0.73 and 0.64 with the observed detail, against 0.17 and 0.29 for the baseline. A
-network trained on WaterGAP alone scored 28.0\,mm at degrees 8 to 16, against 24.0\,mm for the
-ten models. A network trained on GRACE itself at these scales, which is not available at the
-target scales, reaches 13.7 and 21.8\,mm; the difference measures what is lost through the
-disagreement between models and observations.
+\subsection{Model-trained network at scales resolved by GRACE}\label{sec:g1}
+To test the method where a reference exists, it was applied one and two octaves above the
+target scales, at degrees 8--16 and 16--32, where the detail generated for a GRACE field can be
+compared with the detail observed by GRACE. A network trained on the ten models improves on the
+spectral baseline by 9.9\,mm (95\% interval 8.5 to 11.5) and 7.9\,mm (7.1 to 8.6)
+(Table~\ref{tab:g1}), and its ensemble mean correlates with the observed detail at 0.73 and
+0.64, compared with 0.17 and 0.29 for the baseline. A network trained on WaterGAP alone scored
+28.0\,mm at degrees 8--16, against 24.0\,mm for the ten-model network. A network trained on
+GRACE itself at these scales, an option not available at the target scales, reaches 13.7 and
+21.8\,mm; the difference quantifies the cost of the disagreement between models and
+observations.
 
-The ensembles are too narrow, with a ratio of spread to error of about 0.65. The stochastic
-sampler raises the ratio and also improves the score. Scaling the spread with a factor fitted
-on GRACE months outside the validation period brings the ratio to 0.87--0.89, within the range
-of 0.85 to 1.15 that we regard as calibrated, whereas a factor fitted on the models alone
-leaves it at 0.72--0.81.
+The ensembles are under-dispersed, with a spread-to-error ratio of about 0.65. The stochastic
+sampler increases the ratio and also improves the score. Scaling the spread by a factor fitted
+on GRACE months outside the validation period raises the ratio to 0.87--0.89, within the
+calibrated range, whereas a factor fitted on the models alone leaves it at 0.72--0.81.
 
 \begin{table}[ht]
 \centering\small
-\caption{Model-trained network applied to GRACE, scored against GRACE's own detail; 36 months,
-2020--2022.}
+\caption{Model-trained network applied to GRACE and scored against the detail observed by
+GRACE; 36 months, 2020--2022.}
 \label{tab:g1}
 \begin{tabular}{lrrrr}
   \toprule
@@ -293,20 +330,21 @@ leaves it at 0.72--0.81.
 \end{table}
 
 \subsection{Paired training as an alternative}\label{sec:paired}
-To remove the disagreement between model inputs in training and GRACE inputs in application,
-we tested a design in which GRACE is the input during training. For each month from 2002 to
-2019, the coefficients below $L_\mathrm{in}$ were taken from GRACE and those from
-$L_\mathrm{in}$ upward from WaterGAP, so that the network learned to generate WaterGAP's
-detail for a GRACE input. The model-trained network was fine-tuned on these pairs (140 months,
-2002--2014), and a second network was trained on the pairs alone. Both were scored on 22
-held-out months (January 2015 to June 2017) in two ways: against WaterGAP's detail, which was
-the training target, and against GRACE's own detail (Table~\ref{tab:paired}).
+To eliminate the mismatch between model inputs during training and GRACE inputs at inference,
+we tested a design in which GRACE serves as the training input. For each month from 2002 to
+2019, coefficients below $L_\mathrm{in}$ were taken from GRACE and those from $L_\mathrm{in}$
+upward from WaterGAP, so that the network learned to generate WaterGAP's detail for a GRACE
+input. The model-trained network was fine-tuned on these pairs (140 months, 2002--2014), and a
+second network was trained on the pairs alone. Both were evaluated on 22 held-out months
+(January 2015 to June 2017) against two references: the detail of WaterGAP, which was the
+training target, and the detail observed by GRACE (Table~\ref{tab:paired}).
 
 \begin{table}[ht]
 \centering\small
-\caption{Paired training, 22 held-out months. Left: against WaterGAP's detail; the baseline
-uses WaterGAP's mean spectrum. Right: against GRACE's own detail, with the correlation of the
-ensemble mean with that detail; the baseline extrapolates the spectrum of the input.}
+\caption{Paired training, 22 held-out months. Left: scored against the detail of WaterGAP;
+the baseline uses WaterGAP's mean spectrum. Right: scored against the detail observed by
+GRACE, with the correlation of the ensemble mean with that detail; the baseline extrapolates
+the spectrum of the input.}
 \label{tab:paired}
 \begin{tabular}{lrrrrrr}
   \toprule
@@ -324,38 +362,39 @@ ensemble mean with that detail; the baseline extrapolates the spectrum of the in
 \end{tabular}
 \end{table}
 
-Fine-tuning achieved its immediate aim: against WaterGAP's detail the score improved by
-6.0\,mm (5.5 to 6.5) and 8.1\,mm (6.7 to 8.9). Against the detail GRACE observed, however, it
-worsened by 4.6\,mm (3.5 to 5.5) and 5.0\,mm (3.7 to 5.6). The fine-tuned network generates
-52\% and 39\% of the detail power present in GRACE, its ensemble mean correlates less well
-with the observed detail, and its spread is about half of its error (0.48 at both steps,
-against 0.77 and 0.72 for the model-trained network on the same months).
+Fine-tuning achieved its immediate aim: against the detail of WaterGAP, the CRPS improved by
+6.0\,mm (5.5 to 6.5) and 8.1\,mm (6.7 to 8.9). Against the detail observed by GRACE, however,
+it deteriorated by 4.6\,mm (3.5 to 5.5) and 5.0\,mm (3.7 to 5.6). The fine-tuned network
+generates 52\% and 39\% of the detail power present in GRACE, its ensemble mean correlates
+less well with the observed detail, and its spread is about half its error (spread-to-error
+ratio 0.48 at both scales, compared with 0.77 and 0.72 for the model-trained network on the
+same months).
 
-The explanation lies in the training pairs. In model-only training, input and target belong
-to the same field, and the network learns a relation that it then applies to whatever
-large-scale field it is given. In paired training, the input is GRACE and the target is the
-state of one model for that month. Where the two disagree, the network learns to return the
-model's detail irrespective of what GRACE shows; over land, the detail of GRACE at these
-scales is about twice as strong as that of WaterGAP (root mean square 56 against 32\,mm at
-degrees 8 to 16, and 77 against 33\,mm at degrees 16 to 32, in the held-out months). The paired design therefore moves
-the product towards the model and away from the observations at the only scales where the two
-can be compared, and we have no grounds to expect otherwise at finer scales. We do not pursue
-it. The variants of this design that were not run (pre-training on WaterGAP alone, a single
-step over two octaves, the direct network) differ in training details and not in the target,
-which is the cause.
+The construction of the training pairs explains this outcome. In model-only training, input
+and target belong to the same field, and the network learns a relation that it then applies to
+any large-scale field it is given. In paired training, the input is GRACE and the target is
+the state of one model in that month. Where the two disagree, the network learns to return the
+model's detail irrespective of what GRACE shows. Over land, the detail observed by GRACE at
+these scales is about twice as strong as that of WaterGAP (RMS 56 versus 32\,mm at degrees
+8--16, and 77 versus 33\,mm at degrees 16--32, in the held-out months). The paired design
+therefore draws the product towards the model and away from the observations at the only
+scales where the two can be compared, and there is no reason to expect a different outcome at
+finer scales. We do not pursue it further. The variants of the design that were not run
+(pre-training on WaterGAP alone, a single two-octave step, the deterministic network) differ
+in training details but not in the target, which is the cause of the deterioration.
 
-\subsection{Information in the models' fields for the month}\label{sec:month}
-The hydrological models are driven by observed meteorology and so contain information about
-the month in question that a GRACE field limited to a coarse degree does not. To assess its
-value without training, the GRACE input was completed with each model's own detail for the same
-month, the ten completions forming an ensemble, and scored against GRACE's detail on the same
-22 months (Table~\ref{tab:month}).
+\subsection{Information in the models' fields for the same month}\label{sec:month}
+Because the hydrological models are driven by observed meteorology, they contain information
+about the month in question that a coarsely band-limited GRACE field lacks. To assess its
+value without training, the GRACE input was completed with each model's own detail for the
+same month, the ten completions forming an ensemble, and scored against the detail observed by
+GRACE on the same 22 months (Table~\ref{tab:month}).
 
 \begin{table}[ht]
 \centering\small
-\caption{The models' own detail for the month added to the GRACE input, against GRACE's own
-detail; 22 months, January 2015 to June 2017. Corr.: correlation of the ensemble mean with the
-observed detail.}
+\caption{The models' own detail for the month added to the GRACE input, scored against the
+detail observed by GRACE; 22 months, January 2015 to June 2017. Corr.: correlation of the
+ensemble mean with the observed detail.}
 \label{tab:month}
 \begin{tabular}{lrrrr}
   \toprule
@@ -373,41 +412,41 @@ observed detail.}
 \end{tabular}
 \end{table}
 
-The models' detail for the month carries real information, with correlations of 0.73 and 0.53
-against 0.15 and 0.29 for the baseline, but it is inferior to the network, which sees only
-GRACE: by 1.9\,mm (0.6 to 2.6) and 4.9\,mm (1.8 to 6.6) for the better-scaled variant, the
-difference growing towards the finer step. The two sources are nevertheless complementary.
-When the ensemble mean of the network is replaced by a weighted sum of itself and the
-ten-model mean detail, with weights fitted on one half of the months and applied to the other,
-the score improves by 2.2\,mm (1.9 to 2.4) and 1.0\,mm (0.9 to 1.2), in 22 and 21 of the 22
-months. The weight of the model detail falls from about 0.55 at degrees 8 to 16 to about 0.35
-at degrees 16 to 32, so the benefit may be small at the target scales. This result motivates
-the tests with model-derived inputs in Section~\ref{sec:extres}.
+The models' detail for the month carries genuine information, with correlations of 0.73 and
+0.53 compared with 0.15 and 0.29 for the baseline. It is nevertheless inferior to the network,
+which sees only GRACE, by 1.9\,mm (0.6 to 2.6) and 4.9\,mm (1.8 to 6.6) for the better scaled
+variant, and the gap widens at the finer scale. The two sources are, however, complementary.
+Replacing the ensemble mean of the network by a weighted sum of itself and the ten-model mean
+detail, with weights fitted on one half of the months and applied to the other, improves the
+CRPS by 2.2\,mm (1.9 to 2.4) and 1.0\,mm (0.9 to 1.2), in 22 and 21 of the 22 months
+respectively. The weight given to the model detail decreases from about 0.55 at degrees 8--16
+to about 0.35 at degrees 16--32, which suggests that the benefit may be small at the target
+scales. This result motivated the tests of model-derived inputs in Section~\ref{sec:extres}.
 
 The scaling experiments also clarify the difference in amplitude between GRACE and the models.
-A gain fitted per location, such that the model field limited to the input degree matches the
-corresponding GRACE field over 2002--2014, has medians over land between 0.7 and 1.1 for nine
-of the ten models, and applying it does not improve the score. Where models and GRACE vary
-together they therefore do so with similar amplitude; the larger variance of GRACE's detail is
-mostly signal that the models do not contain, or observational noise, and cannot be supplied
-by rescaling the models. For one model, JULES-ES, the fitted gain is zero over most of the land
-area, which suggests that the models should not all be given equal weight.
+A gain fitted per location, such that the model field band-limited to the input degree matches
+the corresponding GRACE field over 2002--2014, has a median over land between 0.7 and 1.1 for
+nine of the ten models, and applying it does not improve the score. Where models and GRACE
+covary, they therefore do so with similar amplitude; the larger variance of the detail
+observed by GRACE is mostly signal absent from the models, or observational noise, and cannot
+be supplied by rescaling the models. For one model, JULES-ES, the fitted gain is zero over most
+of the land area, which suggests that the models should not all be weighted equally.
 
-\subsection{Coherence in time}\label{sec:time}
+\subsection{Temporal coherence}\label{sec:time}
 Since each month is generated independently, the detail of a given ensemble member need not
-evolve plausibly from month to month. With independent initial noise in each month, the detail
-of a member changes between consecutive months about two to two and a half times as much as
-the detail observed by GRACE (Table~\ref{tab:time}). Using the same initial noise for a member
-in every month brings both the size of the change and the correlation between consecutive
-months close to the observed values, and leaves the score unchanged within its uncertainty
-(22.1 against 22.7\,mm and 28.9 against 29.9\,mm, with eight members). No temporal model is
-required for this purpose.
+evolve plausibly from one month to the next. With independent initial noise in each month, the
+detail of a member changes between consecutive months by about two to two and a half times as
+much as the detail observed by GRACE (Table~\ref{tab:time}). Using the same initial noise for a
+member in every month brings both the magnitude of the change and the lag-one correlation
+close to the observed values, while leaving the CRPS unchanged within its uncertainty (22.1
+versus 22.7\,mm and 28.9 versus 29.9\,mm, with eight members). An explicit temporal model is
+therefore not required for this purpose.
 
 \begin{table}[ht]
 \centering\small
-\caption{Month-to-month behaviour of the detail, 36 months, 2020--2022: root mean square change
-between consecutive months (mm) and correlation between consecutive months, for GRACE's own
-detail and for single ensemble members of the model-trained network.}
+\caption{Month-to-month behaviour of the detail, 36 months, 2020--2022: RMS change between
+consecutive months (mm) and lag-one correlation, for the detail observed by GRACE and for
+single ensemble members of the model-trained network.}
 \label{tab:time}
 \begin{tabular}{lrrrr}
   \toprule
@@ -415,7 +454,7 @@ detail and for single ensemble members of the model-trained network.}
   \cmidrule(lr){2-3}\cmidrule(lr){4-5}
   & change & corr. & change & corr. \\
   \midrule
-  GRACE's own detail & 21.6 & 0.94 & 24.5 & 0.94 \\
+  detail observed by GRACE & 21.6 & 0.94 & 24.5 & 0.94 \\
   members, independent noise in each month & 47.4 & 0.65 & 60.8 & 0.53 \\
   members, the same noise in every month & 23.6 & 0.91 & 19.9 & 0.95 \\
   \bottomrule
@@ -424,15 +463,15 @@ detail and for single ensemble members of the model-trained network.}
 
 \subsection{Additional inputs}\label{sec:extres}
 Five networks with the additional inputs of Section~\ref{sec:ext} were trained on the ten
-models at degrees 8 to 16 and 16 to 32 and scored against GRACE's own detail in two periods
-(Table~\ref{tab:ext}). In the second period no model simulations exist, so the input holding
-the models' fields for the month is empty there.
+models at degrees 8--16 and 16--32 and evaluated against the detail observed by GRACE in two
+periods (Table~\ref{tab:ext}). No model simulations exist for the second period, so the input
+holding the models' fields for the month is empty there.
 
 \begin{table}[ht]
 \centering\small
-\caption{Additional inputs: CRPS (mm) against GRACE's own detail, and the difference to the
-network without additional inputs with its 95\% interval. Upper part: 22 months, January 2015
-to June 2017. Lower part: 36 months, 2020--2022.}
+\caption{Additional inputs: CRPS (mm) against the detail observed by GRACE, and the difference
+from the network without additional inputs with its 95\% interval. Upper part: 22 months,
+January 2015 to June 2017. Lower part: 36 months, 2020--2022.}
 \label{tab:ext}
 \begin{tabular}{lrcrc}
   \toprule
@@ -456,83 +495,82 @@ to June 2017. Lower part: 36 months, 2020--2022.}
 \end{tabular}
 \end{table}
 
-The GRACE fields of earlier months give no measurable improvement in either period. The
-models' fields for the month give the largest improvement where they exist, exceeding at
-degrees 8 to 16 the simple combination of Section~\ref{sec:month} (15.6 against 16.5\,mm). The
-land mask with the latitude improves the score in both periods, and the models' seasonal cycle
-by a smaller but consistent amount. The network with all inputs is the best or close to the
-best, and remains so when the monthly model fields are absent, which shows that withholding
-inputs at random during training has the intended effect.
+GRACE fields of earlier months yield no measurable improvement in either period. The models'
+fields for the month give the largest improvement where they exist, exceeding at degrees 8--16
+the simple combination of Section~\ref{sec:month} (15.6 versus 16.5\,mm). The land mask with
+latitude improves the CRPS in both periods, and the models' seasonal cycle does so by a
+smaller but consistent amount. The network with all inputs performs best or close to best, and
+remains so when the monthly model fields are absent, confirming that withholding inputs at
+random during training has the intended effect.
 
-Two consequences were examined. First, a network that receives the land mask and the latitude
-can identify the region over Türkiye that is excluded from training, and might behave
-differently there. On held-out years of two hydrological models, where the truth is known
-inside the region, the networks with these inputs improve on the network without them by
-similar amounts inside the region and outside it, with one exception (no improvement at
-degrees 16 to 32 for one of the two models). The exclusion of the region therefore remains
-compatible with these inputs. All networks are over-dispersed inside the region (ratio of
-spread to error between 1.0 and 1.9).
+Two consequences were examined. First, a network that receives the land mask and latitude can
+identify the Türkiye region excluded from training and might behave differently there. On
+held-out years of two hydrological models, where the truth inside the region is known, the
+networks with these inputs improve on the network without them by similar amounts inside and
+outside the region, with one exception (no improvement at degrees 16--32 for one of the two
+models). Excluding the region thus remains compatible with these inputs. All networks are
+over-dispersed inside the region (spread-to-error ratio between 1.0 and 1.9).
 
 Second, the additional inputs reduce the ensemble spread more than the error. For the network
-with all inputs the ratio of spread to error against GRACE is 0.59 and 0.62 in the first
-period, against 0.80 and 0.72 without additional inputs. On held-out years of the models the
+with all inputs, the spread-to-error ratio against GRACE is 0.59 and 0.62 in the first period,
+compared with 0.80 and 0.72 without additional inputs. On held-out years of the models, the
 same network is calibrated without correction (1.01 and 1.00). A spread factor of 1.3 fitted
 on GRACE months from 2002 to 2014 raises the ratio in the first period to 0.77 and 0.80 and
-improves the score to 14.8 and 30.0\,mm, but does not reach the calibrated range. The
-confidence that the network derives from model-based inputs is thus justified on model data
-and not on GRACE, and the margin that GRACE requires over the models (Section~\ref{sec:calib})
-is about 30\% for this network, against 10--20\% without additional inputs.
+improves the CRPS to 14.8 and 30.0\,mm, but does not reach the calibrated range. The confidence
+that the network derives from model-based inputs is thus justified on model data but not on
+GRACE, and the margin that GRACE requires over the models (Section~\ref{sec:calib}) is about
+30\% for this network, against 10--20\% without additional inputs.
 
 \subsection{Uncertainty of the GRACE input}\label{sec:noise}
-The networks are trained on model fields that carry no observation error, whereas the GRACE
-input does. Two ways of accounting for this were examined with the formal errors of the
-monthly solutions, which were drawn as random coefficient sets, passed through the DDK5 filter
-and masked like the data.
+The networks are trained on model fields free of observation error, whereas the GRACE input is
+not. Two ways of accounting for this were examined using the formal errors of the monthly
+solutions, drawn as random coefficient sets, passed through the DDK5 filter and masked in the
+same way as the data.
 
-In the first, no network is retrained: each ensemble member is generated from a GRACE input
-perturbed with one such draw, and only the generated detail is retained. With formal errors at
-their nominal size and a spread factor fitted on the months from 2002 to 2014 (1.2 and 1.15
-for the network with all inputs, 1.15 and 1.05 for the network without additional inputs), the
-scores for January 2015 to June 2017 are 14.8 and 30.1\,mm with spread-to-error ratios of 0.87
-and 0.85 for the former, and 18.5 and 32.5\,mm with ratios of 1.04 and 0.87 for the latter.
-This is the first setting, fitted on earlier months, that satisfies both criteria of
-Section~\ref{sec:eval} on later ones. Formal errors at twice their nominal size give ratios of
+In the first approach, no network is retrained: each ensemble member is generated from a GRACE
+input perturbed by one such draw, and only the generated detail is retained. With formal errors
+at their nominal magnitude and a spread factor fitted on 2002--2014 (1.2 and 1.15 for the
+network with all inputs, 1.15 and 1.05 for the network without additional inputs), the scores
+for January 2015 to June 2017 are 14.8 and 30.1\,mm with spread-to-error ratios of 0.87 and
+0.85 for the former, and 18.5 and 32.5\,mm with ratios of 1.04 and 0.87 for the latter. This is
+the first configuration, fitted on earlier months, that satisfies both success criteria of
+Section~\ref{sec:eval} on later ones. Formal errors inflated by a factor of two give ratios of
 0.91 to 1.05 without a spread factor, at a small cost in CRPS.
 
-In the second, the perturbation is applied to the training inputs, with a size drawn uniformly
-between zero and twice the formal errors. A network trained in this way with the models'
-seasonal cycle, the land mask and the latitude as additional inputs was compared with an
+In the second approach, the perturbation is applied to the training inputs, with a magnitude
+drawn uniformly between zero and twice the formal errors. A network trained in this way with
+the models' seasonal cycle, land mask and latitude as additional inputs was compared with an
 otherwise identical network trained on unperturbed inputs, both applied to unperturbed GRACE.
-The ratio of spread to error rises from 0.69 and 0.65 to 0.77 and 0.71 in the first period,
+The spread-to-error ratio increases from 0.69 and 0.65 to 0.77 and 0.71 in the first period,
 and from 0.67 and 0.66 to 0.74 and 0.74 in 2020--2022, without reaching the calibrated range,
-and the CRPS does not improve (17.4 and 33.3 against 17.2 and 31.9\,mm; 20.4 and 28.4 against
-19.1 and 29.2\,mm). When the inputs are also perturbed at the time of generation, the network
-trained on unperturbed inputs is as accurate as the one trained on perturbed inputs or more
-so, and its spread is as wide. Confidence intervals for these differences have not yet been
-computed. Perturbation of the training inputs is therefore not pursued.
+and the CRPS does not improve (17.4 and 33.3 versus 17.2 and 31.9\,mm; 20.4 and 28.4 versus
+19.1 and 29.2\,mm). When the inputs are also perturbed at inference, the network trained on
+unperturbed inputs is at least as accurate as the one trained on perturbed inputs, and its
+spread is as wide. Confidence intervals for these differences have not yet been computed.
+Perturbation of the training inputs is therefore not pursued.
 
-The perturbation at the time of generation was then applied to the second period. For
-2020--2022 it leaves the scores unchanged and raises the ratio of spread to error by 0.01 to
-0.07 only, for every network and at once or twice the formal errors. The formal errors
-explain the difference: drawn, filtered and masked as described, their root-mean-square size
-in the input band is 5.7 and 10.6\,mm between January 2015 and June 2017, the last and
-degraded years of the GRACE mission, against 1.1 and 2.3\,mm in 2020--2022 for GRACE-FO.
-Without perturbation the ensembles are equally narrow in both periods. The measurement error
-of the input is therefore not the principal cause of the deficit in spread, which lies in the
-disagreement between the models and GRACE, and the calibration by perturbed inputs succeeds
-only where the formal errors are unusually large. For 2020--2022 the spread factor fitted on
-GRACE (Section~\ref{sec:g1}) remains the only calibration that reached the calibrated range.
+Perturbation at inference was then applied to the second period. For 2020--2022 it leaves the
+scores unchanged and raises the spread-to-error ratio by only 0.01 to 0.07, for every network
+and with formal errors at nominal or doubled magnitude. The formal errors themselves explain the
+difference: drawn, filtered and masked as described, their RMS in the input band is 5.7 and
+10.6\,mm between January 2015 and June 2017, the final and degraded years of the GRACE
+mission, against 1.1 and 2.3\,mm for GRACE-FO in 2020--2022. Without perturbation, the
+ensembles are equally narrow in both periods. Measurement error in the input is therefore not
+the principal cause of the spread deficit, which lies in the disagreement between the models
+and GRACE, and calibration by perturbed inputs succeeds only where the formal errors are
+unusually large. For 2020--2022, the spread factor fitted on GRACE (Section~\ref{sec:g1})
+remains the only calibration that reached the calibrated range.
 
 \subsection{Withheld models}\label{sec:loo}
 Two further networks were trained on nine of the ten models, withholding WaterGAP2-2e and
-JULES-W2 respectively, and scored on held-out years of the withheld model at degrees 8 to 16
-and 16 to 32 (Table~\ref{tab:loo}). The network trained on all ten models, which has seen the
+JULES-W2 respectively, and evaluated on held-out years of the withheld model at degrees 8--16
+and 16--32 (Table~\ref{tab:loo}). The network trained on all ten models, which has seen the
 model concerned in other years, serves as the reference.
 
 \begin{table}[ht]
 \centering\small
-\caption{Withheld models: CRPS (mm) on 36 held-out months of the model named, with the ratio
-of spread to error in parentheses.}
+\caption{Withheld models: CRPS (mm) on 36 held-out months of the model named, with the
+spread-to-error ratio in parentheses.}
 \label{tab:loo}
 \begin{tabular}{llcc}
   \toprule
@@ -548,143 +586,177 @@ of spread to error in parentheses.}
 \end{tabular}
 \end{table}
 
-Withholding a model from training costs 0.3 to 0.4\,mm, or 4 to 8\%, and leaves the spread
-close to calibrated. Against GRACE the two nine-model networks score 17.2 and 32.0\,mm and
-17.3 and 31.3\,mm, as does the ten-model network (17.2 and 31.9\,mm). Relative to the
-root-mean-square size of the detail to be predicted, the error is 0.17 and about 0.25 for a
-withheld model and 0.31 and 0.42 for GRACE. The relation between the large-scale field and
-the detail is thus shared among these models to a far greater degree than between any of them
-and the observations, as may be expected from simulations that follow one protocol and use
-one meteorological forcing. A test on a withheld member of this set therefore shows that the
-method does not depend on a particular model, and says little about the distance to reality.
+Withholding a model from training costs 0.3 to 0.4\,mm (4 to 8\%) and leaves the spread close
+to calibrated. Against GRACE, the two nine-model networks score 17.2 and 32.0\,mm and 17.3 and
+31.3\,mm, similar to the ten-model network (17.2 and 31.9\,mm). Relative to the RMS of the
+detail to be predicted, the error is 0.17 and about 0.25 for a withheld model, but 0.31 and
+0.42 for GRACE. The relation between the large-scale field and the detail is thus shared among
+these models to a far greater degree than between any of them and the observations, as is to
+be expected for simulations that follow a common protocol and a common meteorological forcing.
+A test on a withheld member of this set therefore demonstrates that the method does not depend
+on a particular model, but says little about its distance from reality.
 
-\section{Evaluation}\label{sec:eval}
+\subsection{Verification within the target band}\label{sec:band}
+The DDK5-filtered solutions retain part of the signal between degrees 33 and 60, albeit at a
+low signal-to-noise ratio, which allows a first test against observations within the target
+band. A network for degrees 32 to 64 was trained on the ten models with the models' seasonal
+cycle, land mask and latitude as additional inputs, and applied to GRACE band-limited to degree
+32. The generated fields were passed through the DDK5 filter and compared over land, at degrees
+33 to 60, with the filtered GRACE fields of 21 months between 2004 and 2010
+(Table~\ref{tab:band}).
+
+\begin{table}[ht]
+\centering\small
+\caption{Comparison with DDK5-filtered GRACE at degrees 33 to 60 over land; 21 months between
+2004 and 2010. All fields are passed through the DDK5 filter before comparison. Corr.:
+correlation with filtered GRACE.}
+\label{tab:band}
+\begin{tabular}{lrr}
+  \toprule
+  field & CRPS & corr. \\
+  \midrule
+  input without content above degree 32 & 31.9 & 0.11 \\
+  spectral baseline & 25.7 & 0.06 \\
+  ten models' own fields for the month & 24.2 & 0.37 \\
+  model-trained network, ensemble mean & 22.9 & 0.56 \\
+  \bottomrule
+\end{tabular}
+\end{table}
+
+The ensemble mean correlates with filtered GRACE in this band at 0.56, compared with 0.37 for
+the ten models' own fields for the month processed identically, 0.06 for the spectral baseline
+and 0.11 for a field without content above degree 32. A field that merely sharpens the
+coastline of the input reaches a correlation of 0.26 without improving the CRPS. The
+comparison is relative: the filtered observations are attenuated and noisy, their noise level
+in this band could not be established from the formal errors, and confidence intervals remain
+to be computed. It nevertheless extends the verification against GRACE from a half-wavelength
+of about 600\,km to about 330\,km.
+
+\section{Evaluation strategy}\label{sec:eval}
 
 Below degree 32 the product equals GRACE by construction. Above it, no global observation
-exists against which the generated detail could be scored, and this limitation is shared by
-any downscaled GRACE product. The evaluation therefore assembles evidence at five levels, none
-of which is sufficient alone.
+exists against which the generated detail could be scored, a limitation shared by any
+downscaled GRACE product. The evaluation therefore assembles evidence at five levels, none of
+which is sufficient on its own.
 
-The first level scores the network on held-out years of the models it was trained on, at the
-target scales. It establishes that the task has been learned and gives an upper bound on the
-performance to be expected.
+\paragraph{Level 1: held-out model years.} The network is scored on held-out years of the
+models it was trained on, at the target scales. This level establishes that the task has been
+learned and provides an upper bound on the performance to be expected.
 
-The second level is the application to GRACE at the scales GRACE resolves, as in
-Section~\ref{sec:g1}. It is the only global test against observations, and it tests the
-method one and two octaves above the scales of interest.
+\paragraph{Level 2: GRACE at resolved scales.} The method is applied to GRACE at the scales
+GRACE resolves, as in Section~\ref{sec:g1}, one and two octaves above the scales of interest.
+This is the only global test against observations.
 
-The third level withholds one hydrological model from training and scores the network on it
-at the target scales, for each of several models in turn. It shows whether the relation
-learned from some models holds for another, in accuracy and in spread. If the models did not
-agree on this relation at fine scales, the product could not be trusted there. Their
-agreement is necessary and not sufficient: at the scales GRACE resolves, a withheld model of
-the present set is predicted almost as well as one seen in training and far better than GRACE
-(Section~\ref{sec:loo}), so this level gives an optimistic bound. A withheld model of a
-different family and with a different forcing would be the stronger form of the test.
+\paragraph{Level 3: withheld models.} One hydrological model at a time is withheld from
+training, and the network is scored on it at the target scales. This level shows whether the
+relation learned from some models holds for another, in accuracy and in spread. If the models
+did not agree on this relation at fine scales, the product could not be trusted there.
+Their agreement is, however, necessary but not sufficient: at the scales GRACE resolves, a
+withheld model of the present set is predicted almost as well as one seen in training and far
+better than GRACE (Section~\ref{sec:loo}), so this level yields an optimistic bound. A
+withheld model of a different family and with a different forcing would provide a stronger
+test.
 
-The fourth level compares the product with GLWS2.0 at a common resolution and reports where
-the two agree and where they differ, without a criterion of success.
+\paragraph{Level 4: comparison with GLWS2.0.} The product is compared with GLWS2.0 at a
+common resolution, and the regions of agreement and disagreement are reported, without a
+criterion of success.
 
-The fifth level compares the product over the Türkiye test region with data that involve
-neither GRACE nor the hydrological models, such as groundwater levels, GNSS loading
-displacements or basin water budgets. It is the only test of the generated detail against
-independent observations at the target scales, and the data for it remain to be identified.
+\paragraph{Level 5: independent data over Türkiye.} The product is compared over the
+Türkiye test region with data that involve neither GRACE nor the hydrological models, such as
+groundwater levels, GNSS loading displacements or basin water budgets. This is the only test
+of the generated detail against independent observations at the target scales; the data for
+it remain to be identified.
 
-For the first three levels the method is regarded as successful if it improves on the
-baselines and on the direct network in CRPS, with a bootstrap interval excluding zero, and has
-a spread-to-error ratio between 0.85 and 1.15. For the fifth level, the product should agree
-with the independent data more closely than GRACE at its native resolution, and preferably at
-least as closely as the hydrological models and GLWS2.0.
+\medskip
+\noindent
+For Levels 1 to 3, the method is regarded as successful if it improves on the baselines and on
+the deterministic network in CRPS, with a bootstrap interval excluding zero, and has a
+spread-to-error ratio between 0.85 and 1.15. For Level 5, the product should agree with the
+independent data more closely than GRACE at its native resolution, and preferably at least as
+closely as the hydrological models and GLWS2.0.
 
-The claim that can be supported at the end is correspondingly limited: that the product
-contains the fine detail which hydrological models associate with the large-scale field GRACE
-observes, with a stated uncertainty; that the method is verified against GRACE between about
-600 and 1250\,km, and in relative terms down to about 330\,km; and that below 600\,km it agrees with independent observations over Türkiye
-to a stated degree.
+The claim that can ultimately be supported is correspondingly limited: that the product
+contains the fine-scale detail which hydrological models associate with the large-scale field
+observed by GRACE, with a stated uncertainty; that the method is verified against GRACE at
+half-wavelengths between about 600 and 1250\,km, and in relative terms down to about 330\,km;
+and that below 600\,km it agrees with independent observations over Türkiye to a stated
+degree.
 
-\section{Further work}\label{sec:plan}
+\section{Work plan}\label{sec:plan}
 
-The second evaluation level is complete for DDK5-filtered and unfiltered GRACE in the basic
-form of the method and, for DDK5-filtered GRACE, with the additional inputs of
-Section~\ref{sec:ext}, including the calibration by perturbed inputs
-(Section~\ref{sec:noise}) and a first test with withheld models (Section~\ref{sec:loo}).
-The remaining work is as follows.
+Level 2 of the evaluation is complete for DDK5-filtered and unfiltered GRACE in the basic form
+of the method and, for DDK5-filtered GRACE, with the additional inputs of
+Section~\ref{sec:ext}, including calibration by perturbed inputs (Section~\ref{sec:noise}) and
+a first test with withheld models (Section~\ref{sec:loo}). The remaining work comprises four
+tasks.
 
-First, the networks for the target scales are trained on the ten models, in one step and in
-two, and evaluated at the first level. Global grids at degree 128 do not fit the memory of the
-available workstation (32\,GB) at a useful batch size, so this requires training on
-sub-regions of the grid, which has yet to be implemented.
-
-Second, the test with withheld models is run at the target scales, if possible with a model
-from outside the present set, and the spread factor of Section~\ref{sec:calib} is derived
-from it.
-
-Third, the product is generated for the GRACE and GRACE-FO record, compared with GLWS2.0, and
-evaluated against independent data over Türkiye.
-
-The direct network and the measures not yet implemented (a test for spurious stripe patterns
-and a two-sample test of generated against model detail) accompany the first step.
-
-A test against observations within the target band has been started. The DDK5-filtered
-solutions retain part of the signal between degrees 33 and 60, at a low signal-to-noise ratio.
-A network for degrees 32 to 64 was trained on the ten models with the models' seasonal cycle,
-the land mask and the latitude as additional inputs, and applied to GRACE limited to degree
-32. The generated fields were passed through the DDK5 filter and compared, at degrees 33 to 60
-over land, with the filtered GRACE fields of 21 months between 2004 and 2010. The correlation
-of the ensemble mean with GRACE in this band is 0.56, against 0.37 for the ten models' own
-fields for the month treated in the same way, 0.06 for the spectral baseline and 0.11 for a
-field without content above degree 32; the CRPS values are 22.9, 24.2, 25.7 and 31.9\,mm. A
-field that merely sharpens the coastline of the input reaches 0.26 with no improvement in
-CRPS. The comparison is relative: the filtered observations are attenuated and noisy, their
-noise level in this band could not be established from the formal errors, and confidence
-intervals remain to be computed. It nevertheless extends the verification against GRACE from
-600\,km to about 330\,km, and we propose to complete it with further months and to examine
-whether the same degrees can serve as noisy observations that constrain the generated detail.
+\begin{enumerate}[label=\textbf{Task \arabic*.}, leftmargin=*, itemsep=3pt]
+  \item \textit{Training at the target scales.} Networks for the target scales are trained on
+    the ten models, in one step and in two, and evaluated at Level 1. Global grids at degree 128
+    exceed the memory of the available workstation (32\,GB) at a useful batch size, so training
+    on sub-regions of the grid must first be implemented. The deterministic baseline network
+    and the diagnostics not yet implemented (a test for spurious stripe patterns and a
+    two-sample test of generated against model detail) are developed alongside.
+  \item \textit{Withheld models at the target scales.} The test of Section~\ref{sec:loo} is
+    repeated at the target scales, if possible with a model from outside the present set, and
+    the spread factor of Section~\ref{sec:calib} is derived from it.
+  \item \textit{Verification within the target band.} The comparison of
+    Section~\ref{sec:band} is extended to further months and completed with confidence
+    intervals, and we examine whether degrees 33 to 60 can serve as noisy observations that
+    constrain the generated detail.
+  \item \textit{Product generation and final evaluation.} The product is generated for the
+    full GRACE and GRACE-FO record, compared with GLWS2.0 (Level 4), and evaluated against
+    independent data over Türkiye (Level 5).
+\end{enumerate}
 
 \section{Risks and limitations}
 
 The fine-scale content of the product derives from hydrological models. Processes that all
 models lack or misrepresent, such as glacier mass change or irrigation, are absent from the
-generated detail or wrong in it, and agreement between models does not protect against a
-shared error. The ensemble spread reflects the ambiguity of the detail given the large-scale
-field and the differences between the models, not errors common to all of them.
+generated detail or misrepresented in it, and agreement between models offers no protection
+against a shared error. The ensemble spread reflects the ambiguity of the detail given the
+large-scale field and the differences between the models, not errors common to all of them.
 
-The verification against GRACE is made above the target scales. Its transfer to finer scales
-is an assumption of the same kind as the one that failed in the first experiment, where a
-relation learned at one scale did not hold at the next. Here the network is trained at the
-target scales themselves, so no relation is carried across scales, but the agreement between
-models and reality at those scales is not thereby established; the third and fifth evaluation
-levels address it only indirectly and locally.
+The verification against GRACE is made above the target scales. Its transfer to finer scales is
+an assumption of the same kind as the one that failed in the first experiment, where a relation
+learned at one scale did not hold at the next. Here the network is trained at the target scales
+themselves, so no relation is carried across scales, but the agreement between models and
+reality at those scales is not thereby established; Levels 3 and 5 of the evaluation address it
+only indirectly and locally.
 
-The disagreement between models and GRACE remains. It costs about 7 to 10\,mm relative to a
-network trained on GRACE at the scales where this can be measured, and it is the probable
-cause of the remaining deficit in ensemble spread. The proposed calibration compensates for it
-by an empirical margin and does not remove it. The disagreement is not a matter of amplitude
-alone (Section~\ref{sec:month}): part of the variance observed by GRACE at these scales has no
+The disagreement between models and GRACE persists. It costs about 7 to 10\,mm in CRPS
+relative to a network trained on GRACE at the scales where this can be measured, and it is the
+probable cause of the remaining spread deficit. The proposed calibration compensates for it by
+an empirical margin but does not remove it. The disagreement is not one of amplitude alone
+(Section~\ref{sec:month}): part of the variance observed by GRACE at these scales has no
 counterpart in the models, and a method that learns from the models cannot reproduce it.
-Inputs derived from the models improve the agreement with GRACE but increase the
-over-confidence of the ensembles on GRACE (Section~\ref{sec:extres}), so that calibration
-becomes more important as such inputs are added.
+Inputs derived from the models improve agreement with GRACE but increase the over-confidence
+of the ensembles on GRACE (Section~\ref{sec:extres}), so calibration becomes more important as
+such inputs are added.
 
 The product is defined over land outside the ice sheets. The strength of the final validation
-depends on independent data for Türkiye that have not yet been secured, and the comparison
-with GLWS2.0 cannot establish correctness.
+depends on independent data for Türkiye that have not yet been secured, and the comparison with
+GLWS2.0 cannot establish correctness.
 
-\section{Points for decision}\label{sec:decide}
+\section{Open questions}\label{sec:decide}
 
 \begin{enumerate}
-  \item Independent data for the Türkiye region (groundwater levels, GNSS loading, basin
-    water budgets, regional products) for the fifth evaluation level.
-  \item The set of hydrological models and the forcing protocol (at present ten ISIMIP3a
-    models with GSWP3-W5E5).
-  \item The GRACE product and filter used as input: ITSG with DDK5 filtering, or unfiltered.
-  \item The target resolution: degree 128 (about 160\,km), or finer at a later stage.
-  \item Whether inputs other than GRACE are acceptable: static fields and the models' seasonal
-    cycle, which we propose to adopt, and hydrological-model fields for the month in question,
-    which give the largest improvement at the scales tested but tie the product to the period
-    and the forcing of the simulations.
-  \item Whether the limited claim formulated at the end of Section~\ref{sec:eval} is an
-    acceptable aim for the work.
+  \item Which independent data for the Türkiye region (groundwater levels, GNSS loading
+    displacements, basin water budgets, regional products) can be obtained for Level 5 of the
+    evaluation?
+  \item Is the present set of hydrological models and forcing protocol (ten ISIMIP3a models
+    with GSWP3-W5E5) adequate, or should models of other families or with other forcings be
+    added?
+  \item Which GRACE product and filter should serve as input: ITSG with DDK5 filtering, or
+    unfiltered solutions?
+  \item Is degree 128 (about 160\,km) the appropriate target resolution, or should a finer
+    resolution be pursued at a later stage?
+  \item Are inputs other than GRACE acceptable? We propose to adopt static fields and the
+    models' seasonal cycle. Hydrological-model fields for the month in question give the
+    largest improvement at the scales tested, but tie the product to the period and the forcing
+    of the simulations.
+  \item Is the limited claim formulated at the end of Section~\ref{sec:eval} an acceptable aim
+    for the work?
 \end{enumerate}
 
 \end{document}
